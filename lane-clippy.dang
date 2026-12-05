@@ -63,8 +63,17 @@ type RustClippyEdge {
 # is taken for linted that was not, or was under another configuration.
 let rustClippyMarks(selection: RustPackages!): String! {
   let tool = selection.workspace.tool
-  let covered = selection.selected(tool.clippy)
-  let configured = selection.inputs.source.filter(include: ["**/clippy.toml", "**/.clippy.toml"])
+  rustClippyMarksOf(tool, selection.inputs, selection.selected(tool.clippy))
+}
+
+# The marks of a clippy command that lints the members `covered`. The check
+# lane's command has them too, under the checkClippy setting.
+let rustClippyMarksOf(
+  tool: Rust!,
+  inputs: RustInputs!,
+  covered: [RustMember!]!,
+): String! {
+  let configured = inputs.source.filter(include: ["**/clippy.toml", "**/.clippy.toml"])
   let files = rustSorted(
     (configured.glob("**/clippy.toml") + configured.glob("**/.clippy.toml"))
       .filter { file => file.hasSuffix("/") == false }

@@ -269,6 +269,26 @@ $ cargo check --workspace <settings' flags>
 A `check` that passed has therefore always compiled the workspace. To have no `check` at
 all, skip it in `dagger.toml`, as [Large workspaces](#large-workspaces) shows.
 
+Under `checkClippy` the lane runs clippy in place of `cargo check`, for each of its
+feature sets, over the packages that the `clippy` setting selects, and `cargo check` over
+the others:
+
+```console
+$ cargo clippy --workspace <--locked, --profile, --target> <feature set> -- --no-deps <clippyArgs>
+$ cargo check -p <each package left out> <--locked, --profile, --target> <feature set>
+```
+
+When the `clippy` setting leaves packages out, `--workspace` becomes `-p <name>` for each
+package it selects, and the second command runs. Otherwise the first runs alone.
+
+This finds what the clippy lane misses where a package's tests turn on a feature of
+another member, as a dev-dependency on it with a `testing` feature does. Under Cargo's
+feature resolver 2, the default since edition 2021, Cargo turns on a feature that a
+dev-dependency asks for only when it builds a target that needs the dev-dependency. The
+clippy lane builds every target, so it compiles the member with the feature, and does not
+lint the code that the feature leaves out. The check lane builds the libraries and
+binaries alone, so under `checkClippy` clippy lints that code too. It is off by default.
+
 ### deny
 
 `deny` runs `cargo deny check bans licenses sources` in the workspace root when the root
@@ -336,6 +356,7 @@ Settings are the constructor's arguments, set under `[modules.rust.settings]`.
 | `noDefaultFeatures` | bool | `false` | Pass `--no-default-features`. |
 | `checkAllFeatures` | bool | `false` | Build the workspace under `--all-features` in the [check lane](#check). |
 | `checkNoDefaultFeatures` | bool | `true` | Build the workspace under `--no-default-features` in the check lane. |
+| `checkClippy` | bool | `false` | Run clippy in place of `cargo check` in the check lane, over the packages that `clippy` selects, so that it lints the libraries and binaries without the features that dev-dependencies turn on. See [check](#check). |
 | `buildProfile` | string | Cargo's default | Passed as `--profile`. |
 | `target` | string | Cargo's default | One target triple, passed as `--target` in every lane, the tests included. The toolchain layer adds its standard library. |
 | `locked` | bool | `true` | Pass `--locked` in a workspace that has a `Cargo.lock`, so that an out-of-date lockfile fails. A workspace with no `Cargo.lock`, or one that `.gitignore` ignores, runs without `--locked`, and Cargo resolves its dependencies in the fetch layer. |
@@ -735,7 +756,7 @@ assertion that does not hold.
 | `two-workspaces` | Two workspaces in one repository: selection, the default volume prefixes, and separate inputs. |
 | `nested-workspaces` | A workspace in a directory of another, and that `workspaceRoots = ["."]` keeps to the outer one. |
 | `lint-lanes` | The `workspaceRoots` setting, and the fmt, deny and advisories lanes. |
-| `build-lanes` | The recipe, the check flavour of the dependency layer, the check, clippy and doc lanes, and the settings `checkAllFeatures`, `checkNoDefaultFeatures`, `buildJobs` and `cargoEnvironment`. |
+| `build-lanes` | The recipe, the check flavour of the dependency layer, the check, clippy and doc lanes, and the settings `checkAllFeatures`, `checkNoDefaultFeatures`, `checkClippy`, `buildJobs` and `cargoEnvironment`. |
 | `test-lane` | The test runner, the test flavour of the dependency layer, and the test lane. That `includeExtraFiles` gives a package's run a file of a member below it. That a failed run is not kept. |
 | `cache-volumes` | The compile lanes' volumes, and the helper that runs a lane's step. |
 | `whole-workspace` | The `wholeWorkspace` setting: the check names, the tests over the whole repository, that a failed run is not kept, and the one clippy check and fmt generator. |

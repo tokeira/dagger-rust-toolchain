@@ -16,6 +16,21 @@
 # When no end is left, the lane checks the workspace once under the
 # settings' own features. A check that passed has then always compiled the
 # workspace: it never passes for having had nothing to do.
+#
+# Under the checkClippy setting the lane runs clippy in place of cargo check
+# for each feature set: over the members that the clippy setting selects,
+# and cargo check over the others, if any.
+#
+#   cargo clippy --quiet <packages> <flags> <set> -- --no-deps <clippyArgs>
+#   cargo check --quiet -p <each member left out> <flags> <set>
+#
+# Under Cargo's feature resolver 2, which edition 2021 makes the default,
+# Cargo turns on a feature that a dev-dependency asks for only when it
+# builds a target that needs the dev-dependency, such as a test. The clippy
+# lane builds every target, so a member that another member's tests use
+# with a feature is linted with that feature on. This lane builds the
+# libraries and binaries alone, and lints the code that the feature leaves
+# out.
 
 # The ends of the feature space the lane checks, as Cargo's flags.
 let rustCheckEnds(tool: Rust!): [[String!]!]! {
@@ -32,8 +47,51 @@ let rustCheckSets(tool: Rust!): [[String!]!]! {
   if (ends.length == 0) { [rustDependenciesFeatures(tool)] } else { ends }
 }
 
-# The lane's commands, one for each feature set, in the lane's container:
-# the last step, and what to tell the user of each set that failed.
+# The members the lane lints: under the checkClippy setting those that the
+# clippy setting selects, and otherwise none.
+let rustCheckLinted(tool: Rust!, members: [RustMember!]!): [RustMember!]! {
+  let none: [RustMember!]! = []
+  if (tool.checkClippy) {
+    members.filter { member => rustSelects(tool.clippy, member.path) }
+  } else {
+    none
+  }
+}
+
+# How a command of the lane names some of the workspace's members:
+# --workspace when they are every member, and otherwise -p for each one.
+let rustCheckPackages(chosen: [RustMember!]!, members: [RustMember!]!): [String!]! {
+  let none: [String!]! = []
+  if (chosen.length == members.length) {
+    ["--workspace"]
+  } else {
+    chosen.reduce(none) { flags, member => flags + ["-p", member.name] }
+  }
+}
+
+# The lane's Cargo commands for one feature set, where `flags` is what
+# follows the packages: cargo check over every member, or clippy over the
+# members it lints, then cargo check over the others, if any.
+let rustCheckCommands(
+  tool: Rust!,
+  members: [RustMember!]!,
+  linted: [RustMember!]!,
+  flags: [String!]!,
+): [[String!]!]! {
+  let none: [[String!]!]! = []
+  let paths = linted.map { member => member.path }
+  let others = members.filter { member => paths.contains(member.path) == false }
+  if (linted.length == 0) {
+    [["cargo", "check", "--quiet", "--workspace"] + flags]
+  } else {
+    let lint = ["cargo", "clippy", "--quiet"] + rustCheckPackages(linted, members) + flags
+    let rest = ["cargo", "check", "--quiet"] + rustCheckPackages(others, members) + flags
+    [lint + ["--", "--no-deps"] + tool.clippyArgs] + (if (others.length == 0) { none } else { [rest] })
+  }
+}
+
+# The lane's commands, for each feature set, in the lane's container: the
+# last step, and what to tell the user of each command that failed.
 #
 # Every set runs in the lane's own volumes. Cargo keeps what it compiled
 # under one set apart from the others, so a set compiles again only what an
@@ -42,39 +100,57 @@ let rustCheckSets(tool: Rust!): [[String!]!]! {
 #
 # The dependency layer compiles the dependencies under each end. Under the
 # settings' own features it has them already, for clippy and doc.
-let rustCheckRun(workspace: RustWorkspace!, inputs: RustInputs!): {{step: Container!, failures: [String!]!}}! {
+#
+# Under the checkClippy setting the lane's toolchain has clippy, and its
+# target volume has the marks of a clippy command over the members it
+# lints, for the reasons lane-clippy.dang gives.
+let rustCheckRun(
+  workspace: RustWorkspace!,
+  inputs: RustInputs!,
+  members: [RustMember!]!,
+): {{step: Container!, failures: [String!]!}}! {
+  let tool = workspace.tool
+  let none: [String!]! = []
+  let linted = rustCheckLinted(tool, members)
+  let marked = linted.length > 0
+  let options = if (marked) { ["--marks", rustCompileMarked] } else { none }
   let failures: [String!]! = []
-  let step = rustCheckSets(workspace.tool).reduce(
+  let step = rustCheckSets(tool).reduce(
     rustDependenciesLane(
       workspace,
       inputs,
       "check",
-      [],
-      rustDependenciesLayer(workspace, inputs, rustCheckEnds(workspace.tool)),
-      "",
+      if (marked) { ["clippy"] } else { none },
+      rustDependenciesLayer(workspace, inputs, rustCheckEnds(tool)),
+      if (marked) { rustClippyMarksOf(tool, inputs, linted) } else { "" },
     ),
   ) { lane, set =>
-    let ran = rustCompileCargo(
-      workspace,
-      lane,
-      ["cargo", "check", "--quiet", "--workspace"] + rustDependenciesFlags(
-        workspace.tool,
-        inputs,
-      ) + set,
-      "/tmp/rust-check-output",
-      [],
-    )
-    if (ran.exitCode != 0) {
-      failures += [(["cargo", "check"] + set).join(" ") + " failed in " + workspace.path + ":\n" + ran.stderr]
+    let flags = rustDependenciesFlags(tool, inputs) + set
+    rustCheckCommands(tool, members, linted, flags).reduce(lane) { last, command =>
+      let ran = rustCompileCargo(
+        workspace,
+        last,
+        command,
+        "/tmp/rust-check-output",
+        options,
+      )
+      if (ran.exitCode != 0) {
+        failures += [(command.takeFirst(2) + set).join(" ") + " failed in " + workspace.path + ":\n" + ran.stderr]
+      }
+      ran
     }
-    ran
   }
   {{step, failures}}
 }
 
-# Fails when the workspace does not type-check.
-let rustCheckLane(workspace: RustWorkspace!, inputs: RustInputs!): Void {
-  let failures = rustCheckRun(workspace, inputs).failures
+# Fails when the workspace does not type-check, or, under the checkClippy
+# setting, when clippy reports an error in a member that it lints.
+let rustCheckLane(
+  workspace: RustWorkspace!,
+  inputs: RustInputs!,
+  members: [RustMember!]!,
+): Void {
+  let failures = rustCheckRun(workspace, inputs, members).failures
   if (failures.length > 0) {
     raise "rust: " + failures.join("\n")
   }

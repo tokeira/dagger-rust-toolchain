@@ -28,13 +28,15 @@ let devBuild(run: DevRun!): [String!]! {
   let clippy = devBuildClippy(run)
   let check = devBuildCheck(run)
   let ends = devBuildEnds(run)
+  let unified = devBuildUnified(run)
   let jobs = devBuildJobs(run)
   let environment = devBuildEnvironment(run)
   let doc = devBuildDoc(run)
   let stale = devBuildStale(run)
   let signal = devBuildSignal(run)
   let layouts = devBuildLayouts(run)
-  dependencies + clippy + check + ends + jobs + environment + doc + stale + signal + layouts
+  dependencies + clippy + check + ends + unified + jobs + environment + doc + stale + signal
+    + layouts
 }
 
 # Checks that the clippy check of a package reaches its lane: that the shared
@@ -616,6 +618,88 @@ let devBuildEnds(run: DevRun!): [String!]! {
         + "settings' features, and passes on what it compiled, and the dependency layer compiles "
         + "no end's shape; under features = [\"experimental\"] that one command names the "
         + "feature and fails with the compile error",
+    ),
+  ]
+  passed
+}
+
+# The workspace whose library has a lint error in the code that a feature
+# of its user's tests leaves out: the checkClippy setting, which lints the
+# libraries and binaries alone, and the clippy setting under it.
+let devBuildUnified(run: DevRun!): [String!]! {
+  let passed: [String!]! = []
+  let none: [String!]! = []
+  let workspace = devConsumer(run, "build-unified", "")
+  let lane = ["check", "--check=check"]
+  let flags = " --locked --no-default-features"
+  let denied = " -- --no-deps -D warnings"
+
+  # By default the lane runs cargo check, which lints nothing, and clippy
+  # builds every target, with the feature that the user's tests turn on.
+  let check = "dagger check --check=check over build-unified"
+  let plain = devTraced(workspace, run, lane)
+  devBuildSame(check, devBuildRan(plain, "cargo clippy"), none)
+  devBuildSame(
+    check,
+    devBuildRan(plain, "cargo check --quiet"),
+    ["cargo check --quiet --workspace" + flags],
+  )
+  devStdout(workspace, run, ["check", "--check=clippy"])
+  passed += [
+    devHeld(
+      "build-unified: by default the check lane runs cargo check, and it and clippy pass, "
+        + "though the library has a lint error in the code that its user's tests leave out",
+    ),
+  ]
+
+  # The clippy setting leaves the library out: the lane lints its user
+  # alone, and checks the library with cargo check.
+  let spared = devConfigured(
+    workspace,
+    run,
+    "build-unified",
+    "checkClippy = true\nclippy = [\"**\", \"!core\"]\n",
+  )
+  let sparedCheck = "dagger check --check=check under checkClippy = true and clippy = "
+    + "[\"**\", \"!core\"]"
+  let some = devTraced(spared, run, lane)
+  devBuildSame(
+    sparedCheck,
+    devBuildRan(some, "cargo clippy"),
+    ["cargo clippy --quiet -p build-unified-user" + flags + denied],
+  )
+  devBuildSame(
+    sparedCheck,
+    devBuildRan(some, "cargo check --quiet"),
+    ["cargo check --quiet -p build-unified-core" + flags],
+  )
+  passed += [
+    devHeld(
+      "build-unified: under checkClippy = true, with the library left out by the clippy "
+        + "setting, the check lane lints the user alone, checks the library with cargo "
+        + "check, and passes",
+    ),
+  ]
+
+  # Every member: the lane lints the library too, without the feature.
+  let linted = devConfigured(workspace, run, "build-unified", "checkClippy = true\n")
+  let lintedCheck = "dagger check --check=check under checkClippy = true"
+  let output = devFailing(linted, run, lane)
+  devSays(lintedCheck, output, "rust: cargo clippy --no-default-features failed in .:")
+  devSays(lintedCheck, output, "unneeded `return` statement")
+  let every = devBuildTracedAny(linted, run, lane)
+  devBuildSame(
+    lintedCheck,
+    devBuildRan(every, "cargo clippy"),
+    ["cargo clippy --quiet --workspace" + flags + denied],
+  )
+  devBuildSame(lintedCheck, devBuildRan(every, "cargo check --quiet"), none)
+  devStdout(linted, run, ["check", "--check=clippy"])
+  passed += [
+    devHeld(
+      "build-unified: under checkClippy = true the check lane runs clippy over every "
+        + "member's library alone, and fails with the library's lint error, where clippy, "
+        + "over every target, passes",
     ),
   ]
   passed

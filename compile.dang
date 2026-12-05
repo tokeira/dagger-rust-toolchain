@@ -229,7 +229,7 @@ let rustCompileStep(
   lane: String!,
 ): Container! {
   if (lane == "check") {
-    rustCheckRun(workspace, selection.inputs).step
+    rustCheckRun(workspace, selection.inputs, selection.members).step
   } else if (lane == "clippy") {
     rustClippyRun(selection)
   } else if (lane == "doc") {

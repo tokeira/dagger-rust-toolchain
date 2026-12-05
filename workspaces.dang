@@ -316,10 +316,12 @@ type RustWorkspace {
 
   Covers the feature sets that clippy does not: no feature, and every
   feature. With both left out, it checks the workspace under the settings'
-  features.
+  features. Under the checkClippy setting it runs clippy in place of cargo
+  check, over the members that the clippy setting selects.
   """
   check(ws: Workspace!): Void @check {
-    rustCheckLane(self, inputs(ws, rustDiscover(tool, ws)))
+    let found = rustDiscover(tool, ws)
+    rustCheckLane(self, inputs(ws, found), rustMembers(tool, found, path))
   }
 
   """

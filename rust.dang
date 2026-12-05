@@ -70,6 +70,11 @@ type Rust {
   checkNoDefaultFeatures: Boolean!
 
   """
+  Whether the check lane runs clippy in place of cargo check.
+  """
+  checkClippy: Boolean!
+
+  """
   Cargo profile passed to every Cargo command. Null uses Cargo's default.
   """
   buildProfile: String
@@ -192,6 +197,15 @@ type Rust {
     """
     checkNoDefaultFeatures: Boolean! = true,
     """
+    Run clippy in place of cargo check in the check lane, under clippyArgs,
+    over the members that the clippy setting selects, and cargo check over
+    the others. The lane builds the libraries and binaries alone, so clippy
+    lints the code that a feature turned on by the workspace's
+    dev-dependencies leaves out, which the clippy lane, building every
+    target, compiles with the feature.
+    """
+    checkClippy: Boolean! = false,
+    """
     Cargo profile passed to every Cargo command.
     """
     buildProfile: String = null,
@@ -286,6 +300,7 @@ type Rust {
       self.noDefaultFeatures = noDefaultFeatures
       self.checkAllFeatures = checkAllFeatures
       self.checkNoDefaultFeatures = checkNoDefaultFeatures
+      self.checkClippy = checkClippy
       self.buildProfile = buildProfile
       self.target = target
       self.locked = locked

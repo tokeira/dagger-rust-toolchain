@@ -48,7 +48,7 @@ The core calls each lane through one function. Its name and signature are fixed.
 | fmt | `rustFmtLane(package: RustPackage!): Changeset!` | `RustPackage.fmt`, a generator | `rust/workspaces/packages/fmt`, and the check `rust/workspaces/packages/fmt/stale` |
 | clippy | `rustClippyLane(package: RustPackage!, selection: RustPackages!): Void` | `RustPackage.clippy(selection)` | `rust/workspaces/packages/clippy` |
 | test | `rustTestLane(package: RustPackage!, selection: RustPackages!): Void` | `RustPackage.test(selection)` | `rust/workspaces/packages/test` |
-| check | `rustCheckLane(workspace: RustWorkspace!, inputs: RustInputs!): Void` | `RustWorkspace.check(ws)` | `rust/workspaces/check` |
+| check | `rustCheckLane(workspace: RustWorkspace!, inputs: RustInputs!, members: [RustMember!]!): Void` | `RustWorkspace.check(ws)` | `rust/workspaces/check` |
 | deny | `rustDenyLane(workspace: RustWorkspace!, inputs: RustInputs!): Void` | `RustWorkspace.deny(ws)` | `rust/workspaces/deny` |
 | advisories | `rustAdvisoriesLane(workspace: RustWorkspace!, inputs: RustInputs!): Void` | `RustWorkspace.advisories(ws)` | `rust/workspaces/advisories` |
 | doc | `rustDocLane(workspace: RustWorkspace!, inputs: RustInputs!): Void` | `RustWorkspace.doc(ws)` | `rust/workspaces/doc` |
@@ -585,8 +585,10 @@ named by that directory, so a command with other marks gets another volume under
 same key, and finds nothing that another command left. The helper checks it
 (`--marks`): if the target volume holds other marks than the lane's, or none, as it
 would on an engine that named volumes otherwise, the helper empties it, and Cargo
-compiles everything again. The check, doc and test lanes have no marks: each compiles
-what it compiles whatever the selection.
+compiles everything again. The doc and test lanes have no marks: each compiles what it
+compiles whatever the selection. Nor has the check lane, except under the `checkClippy`
+setting, where its commands lint as clippy's do, and its volume has the marks of a
+clippy command over the members it lints.
 
 **The mirror keeps modification times.** Cargo decides by modification time whether a
 member is up to date. The helper makes the mirror equal to the lane's source view,
@@ -754,6 +756,20 @@ layer's second shape. A lane that ran nothing would pass, and a `check` that pas
 then say nothing about the workspace. This way a pass always means a build. The command
 repeats part of what clippy compiles. A repository that wants no `check` skips it in
 `dagger.toml` (`check.skip = ["workspaces/check"]`), which takes it off the list.
+
+Under the `checkClippy` setting, `rustCheckCommands` gives each set clippy in place of
+`cargo check`: `cargo clippy --quiet <packages> <flags> <set> -- --no-deps <clippyArgs>`
+over the members that the `clippy` setting selects (`rustCheckLinted`), where
+`<packages>` is `--workspace` when they are every member and `-p` for each otherwise.
+When the setting leaves members out, `cargo check --quiet -p <each of them> <flags>
+<set>` follows, so that every member is still compiled. The lane builds no test target,
+so Cargo leaves out the features that dev-dependencies ask for, and clippy lints the
+code those features leave out. The clippy lane builds every target, and compiles that
+code with the features on. The lane's toolchain then has clippy, and its target volume
+has the marks that `rustClippyMarksOf` gives for the linted members, for the clippy
+lane's reasons: "A target volume is for one set of marks". A failure names its command,
+as `rust: cargo clippy <set> failed in <workspace>:`, then Cargo's `stderr`. With the
+setting off, as by default, the lane's steps are as they were, with the same keys.
 
 `rustDocLane` runs `cargo doc --quiet --workspace --no-deps` with `RUSTDOCFLAGS="-D
 warnings"`, in the lane's volumes (`rustDocRun`). rustdoc runs again for every member
@@ -1078,7 +1094,7 @@ assertion that does not hold.
 | `two-workspaces` | `devCorePair`, in `core.dang` | Two workspaces in one repository: selection, default volume prefixes, and separate inputs. | `pair` |
 | `nested-workspaces` | `devCoreNested`, in `core.dang` | A workspace in a directory of another, and that `workspaceRoots = ["."]` keeps to the outer one. | `nested` |
 | `lint-lanes` | `devLint`, in `lanes-lint.dang` | The `workspaceRoots` setting, and the fmt, deny and advisories lanes: what each of the two cargo-deny checks rejects, and that a moved advisory database runs `advisories` again and leaves `deny` cached. | `single`, and those whose names start `lint-` |
-| `build-lanes` | `devBuild`, in `lanes-build.dang` | The recipe, the check flavour of the dependency layer, and the check, clippy and doc lanes. The settings `checkAllFeatures` and `checkNoDefaultFeatures`, and what the check lane runs with both off. `buildJobs` and `cargoEnvironment`, in the dependency layer and in the three lanes. | `members`, `single`, `pair`, `nested`, and those whose names start `build-` |
+| `build-lanes` | `devBuild`, in `lanes-build.dang` | The recipe, the check flavour of the dependency layer, and the check, clippy and doc lanes. The settings `checkAllFeatures` and `checkNoDefaultFeatures`, and what the check lane runs with both off. The setting `checkClippy`, with and without members that the `clippy` setting leaves out. `buildJobs` and `cargoEnvironment`, in the dependency layer and in the three lanes. | `members`, `single`, `pair`, `nested`, and those whose names start `build-` |
 | `test-lane` | `devTest`, in `lanes-test.dang` | The runner's pins, the test flavour of the dependency layer, and the test lane. `buildJobs` and `cargoEnvironment`, in the test flavour, the test build and a package's run. That a test which reads a file of a member below its package fails by default, and passes when `includeExtraFiles` names the file. That a selection with no library passes without a doctest step, and that a second run of it runs no command. That a failed run is not kept, under either runner. | `single`, `members`, `test-suite`, `test-doctest`, `test-moment`, `build-kinds`, `build-outside`, `build-jobs`, `build-environment` |
 | `cache-volumes` | `devCache`, in `lanes-cache.dang` | The helper's own tests, and the compile lanes' volumes: their names, what a lane compiles over empty volumes, after a one-file edit and after a change to the dependency layer, that a deleted file is gone, and that verdicts over warm volumes and over empty ones agree. | `test-suite`, `pair`, `build-lints`, `build-stale` |
 | `whole-workspace` | `devWhole`, in `lanes-whole.dang` | The `wholeWorkspace` setting: the check names with and without it; that a package's own run fails tests which the whole run passes; the whole run's commands, volumes and mirror; the `test`, `clippy` and `testRunner` settings under it; that a selection with no library runs no doctest step; that a failed whole run is not kept; the one clippy check and the one fmt generator. | `test-whole`, `test-suite`, `test-moment`, `build-lints`, `lint-fmt` |

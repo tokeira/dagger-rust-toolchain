@@ -1,0 +1,11 @@
+[package]
+name = "build-unified-user"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+build-unified-core = { path = "../core" }
+
+[dev-dependencies]
+build-unified-core = { path = "../core", features = ["testing"] }
