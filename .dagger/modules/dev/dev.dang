@@ -124,14 +124,14 @@ type Dev {
 
 # Where Dang's source is, and the commit `dang` is built from: the one that
 # the engine of `devDaggerVersion` embeds. Its `go.mod` requires
-# `github.com/vito/dang/v2 v2.3.1-0.20261103042248-00dc3801b409`.
+# `github.com/vito/dang/v2 v2.5.1-0.20261209013958-93ab1e4eea38`.
 let devDangRepository: String! = "https://github.com/vito/dang"
 
-let devDangCommit: String! = "00dc3801b40963aedc3439ba8d636600f0873987"
+let devDangCommit: String! = "93ab1e4eea380f7f4a35d0c651d1abff50879daa"
 
 # The image `dang` is built in, by the digest of its multi-platform index: Go
-# 1.26, the line that the engine of `devDaggerVersion` is built with.
-let devGoImage: String! = "golang:1.26.11-alpine3.24@sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb"
+# 1.27, the line that the engine of `devDaggerVersion` is built with.
+let devGoImage: String! = "golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868"
 
 # The `dang` command, built from Dang's source at `devDangCommit`. The engine
 # fetches the commit by its full name, which names its content. Go takes the

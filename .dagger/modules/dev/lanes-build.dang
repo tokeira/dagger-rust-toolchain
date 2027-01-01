@@ -1160,7 +1160,7 @@ let devBuildOnly(check: String!, execs: [DevExec!]!, command: String!): String! 
 # returns the container commands of the module's steps.
 let devBuildTracedAny(workspace: Container!, run: DevRun!, args: [String!]!): [DevExec!]! {
   let trace = devDagger(workspace, run, ["--progress=plain", "-vvv"] + args, ANY).stderr rescue {
-    failed: GraphQLError => raise devStepFailure(failed)
+    failed: GraphQLError! => raise devStepFailure(failed)
   }
   devExecs(trace)
 }

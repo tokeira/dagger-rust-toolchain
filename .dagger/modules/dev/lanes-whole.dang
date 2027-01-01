@@ -61,10 +61,9 @@ let devWhole(run: DevRun!): [String!]! {
   names + tests + moment + volumes + settings + clippy + fmt
 }
 
-# The address of the test check of a package of the fixture's workspace,
-# without its scheme.
+# The link of the test check of a package of the fixture's workspace.
 let devWholeTest(package: String!): String! {
-  "test&rust-workspace=" + devWholeRoot + "&rust-package=" + package
+  devPackageLink("RustPackage.test", devWholeRoot, package)
 }
 
 # The verdicts of the test checks of packages of the fixture's workspace:
@@ -96,7 +95,7 @@ let devWholeNames(run: DevRun!): [String!]! {
   devSameLines(
     "dagger generate -l --all -f=link under wholeWorkspace",
     devStdout(whole, run, ["generate", "-l", "--all", "-f=link", "-s"]),
-    ["dag+generator://?generator=fmt&rust-workspace=engine&rust-package=engine"],
+    [devPackageLink("RustPackage.fmt", devWholeRoot, devWholeRoot)],
   )
   passed += [
     devHeld(
@@ -501,7 +500,7 @@ let devWholeFmt(run: DevRun!): [String!]! {
     workspace,
     run,
     ["--check=stale"],
-    ["dag+check://?check=stale&rust-workspace=crates&rust-package=crates"],
+    [devPackageLink("RustPackage.fmt.stale", "crates", "crates")],
   )
   devRefused(workspace, run, stale, devLintStale)
 

@@ -141,7 +141,7 @@ let devLintFmt(run: DevRun!): [String!]! {
     {{file: "crates/messy/inner/src/lib.rs", expected: tripled}},
   ]) { formatted =>
     let contents = applied.file("/lint-fmt/" + formatted.file).contents rescue {
-      failed: GraphQLError => raise devStepFailure(failed)
+      failed: GraphQLError! => raise devStepFailure(failed)
     }
     if (contents.contains(formatted.expected) == false) {
       raise devCheckFailed(
@@ -320,7 +320,7 @@ let devLintDeny(run: DevRun!): [String!]! {
     ],
   )
   let source = moved.file(devModulePath + "/" + devLintDatabaseFile).contents rescue {
-    failed: GraphQLError => raise devStepFailure(failed)
+    failed: GraphQLError! => raise devStepFailure(failed)
   }
   if (source.contains(devLintDatabaseEarlier) == false) {
     raise devCheckFailed(

@@ -89,7 +89,7 @@ let rustTestFailed(failed: GraphQLError!): RustTestRan! {
 # check, however it would do on another try.
 let rustTestRan(step: Container!): RustTestRan! {
   rustTestPassed(step) rescue {
-    failed: GraphQLError => rustTestFailed(failed)
+    failed: GraphQLError! => rustTestFailed(failed)
   }
 }
 

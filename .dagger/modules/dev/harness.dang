@@ -23,7 +23,7 @@ let devToolsImage: String! = "rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cff
 
 # The release of the CLI that drives the module: the one the module declares
 # as its engineVersion.
-let devDaggerVersion: String! = "1.0.0-beta.27"
+let devDaggerVersion: String! = "1.0.0"
 
 # How much of a failed step's output an error keeps, from the end, in
 # characters.
@@ -36,16 +36,44 @@ let devModulePath: String! = "/rust"
 # container.
 let devHelper: String! = "/usr/local/bin/rust-lane-helper"
 
-# The checks of the module, each with whether it belongs to a package rather
-# than a workspace.
-let devChecks: [{{name: String!, ofPackage: Boolean!}}!]! = [
-  {{name: "advisories", ofPackage: false}},
-  {{name: "check", ofPackage: false}},
-  {{name: "clippy", ofPackage: true}},
-  {{name: "deny", ofPackage: false}},
-  {{name: "doc", ofPackage: false}},
-  {{name: "stale", ofPackage: true}},
-  {{name: "test", ofPackage: true}},
+# The checks of the module, as `dagger check -l` names them, each with its
+# address and with whether it belongs to a package rather than a workspace.
+let devChecks: [{{name: String!, address: String!, ofPackage: Boolean!}}!]! = [
+  {{
+    name: "RustWorkspace.advisories",
+    address: "rust/workspaces/advisories",
+    ofPackage: false
+  }},
+  {{
+    name: "RustWorkspace.check",
+    address: "rust/workspaces/check",
+    ofPackage: false
+  }},
+  {{
+    name: "RustPackage.clippy",
+    address: "rust/workspaces/packages/clippy",
+    ofPackage: true
+  }},
+  {{
+    name: "RustWorkspace.deny",
+    address: "rust/workspaces/deny",
+    ofPackage: false
+  }},
+  {{
+    name: "RustWorkspace.doc",
+    address: "rust/workspaces/doc",
+    ofPackage: false
+  }},
+  {{
+    name: "RustPackage.fmt.stale",
+    address: "rust/workspaces/packages/fmt/stale",
+    ofPackage: true
+  }},
+  {{
+    name: "RustPackage.test",
+    address: "rust/workspaces/packages/test",
+    ofPackage: true
+  }},
 ]
 
 # One run of a check: what its assertions start from, and what makes each
@@ -131,12 +159,12 @@ let devDaggerArchive(platform: String!): File! {
   if (platform == "linux/amd64") {
     http(
       release + "linux_amd64.tar.gz",
-      checksum: "sha256:de2a3ca569c3a955d5ce98d2c4879b67a4459c394a7e1684261ba7152bdb6865",
+      checksum: "sha256:c904337c5b2bb118dfbb56531a36e927bc32310211a13550c2c23bcb2de7db9d",
     )
   } else if (platform == "linux/arm64") {
     http(
       release + "linux_arm64.tar.gz",
-      checksum: "sha256:1ef003a4522d4f39c862d6dd360bc2916a605f87aad3dce4988c01f4bcd73358",
+      checksum: "sha256:3bd21392876d756babee16db158187a142f774a9c30f74a6cd04f4c5994053b0",
     )
   } else {
     raise "no pinned Dagger CLI for " + platform
@@ -217,17 +245,36 @@ let devWorkspaceCall(root: String!, function: [String!]!): [String!]! {
   ["call", "rust", "workspace", "--path", root] + function
 }
 
+# The link of a check or a generator of the module, as the CLI prints it: the
+# scheme, the name, and the key of each collection it belongs to. A name with
+# no key stands for every item.
+let devLink(name: String!, keys: [String!]! = []): String! {
+  (["dag://#" + name] + keys).join("&")
+}
+
+# The link of a workspace's check.
+let devWorkspaceLink(name: String!, root: String!): String! {
+  devLink(name, ["rust-workspace=" + root])
+}
+
+# The link of a package's check or generator.
+let devPackageLink(name: String!, root: String!, package: String!): String! {
+  devLink(name, ["rust-workspace=" + root, "rust-package=" + package])
+}
+
 # The links `dagger check -l --all -f=link` prints for workspaces and their
 # packages.
 let devLinks(workspaces: [{{root: String!, packages: [String!]!}}!]!): [String!]! {
   let none: [String!]! = []
   devChecks.reduce(none) { links, check =>
     workspaces.reduce(links) { found, workspace =>
-      let link = "dag+check://?check=" + check.name + "&rust-workspace=" + workspace.root
       if (check.ofPackage) {
-        found + workspace.packages.map { package => link + "&rust-package=" + package }
+        found
+          + workspace.packages.map { package =>
+            devPackageLink(check.name, workspace.root, package)
+          }
       } else {
-        found + [link]
+        found + [devWorkspaceLink(check.name, workspace.root)]
       }
     }
   }
@@ -278,14 +325,14 @@ let devDagger(
 # Runs `dagger <args>`, which must succeed, and returns what it prints.
 let devStdout(workspace: Container!, run: DevRun!, args: [String!]!): String! {
   devDagger(workspace, run, args).stdout rescue {
-    failed: GraphQLError => raise devStepFailure(failed)
+    failed: GraphQLError! => raise devStepFailure(failed)
   }
 }
 
 # Runs `dagger <args>`, which must succeed, and returns its diagnostic output.
 let devStderr(workspace: Container!, run: DevRun!, args: [String!]!): String! {
   devDagger(workspace, run, args).stderr rescue {
-    failed: GraphQLError => raise devStepFailure(failed)
+    failed: GraphQLError! => raise devStepFailure(failed)
   }
 }
 
@@ -311,7 +358,7 @@ let devPrints(
 # `rescue` gives that the assertion's message.
 let devFailing(workspace: Container!, run: DevRun!, args: [String!]!): String! {
   devDagger(workspace, run, args, FAILURE).combinedOutput rescue {
-    failed: GraphQLError => raise devUnexpected("dagger " + args.join(" "), failed)
+    failed: GraphQLError! => raise devUnexpected("dagger " + args.join(" "), failed)
   }
 }
 
@@ -346,6 +393,34 @@ let devSilent(check: String!, output: String!, text: String!): Void {
     raise devCheckFailed(check, "said " + devQuoted(text) + ":\n" + devTail(output))
   }
   null
+}
+
+# How each check of a `dagger check` ended, `OK` or `ERROR`, by the check's
+# link. The command's report has a line for each check's name, and under it one
+# for each item of that name: a mark, the name or the item's keys, how long it
+# took, and how it ended. A failed step under an item has a line of that form
+# too, which names no check.
+let devVerdicts(output: String!): Map[String!]! {
+  let verdicts: Map[String!]! = [:]
+  let name = ""
+  devLines(devPlain(output)).each { line =>
+    let words = devWords(line)
+    let verdict = words.takeLast(1).join("")
+    if (words.length < 3
+      or ["✔", "✘"].contains(words[0]!) == false
+      or ["OK", "ERROR"].contains(verdict) == false) {
+      continue
+    }
+    if (words[1]!.hasPrefix("rust-workspace=")) {
+      let keys = words.filter { word =>
+        word.hasPrefix("rust-workspace=") or word.hasPrefix("rust-package=")
+      }
+      verdicts = verdicts.with(devLink(name, keys), verdict)
+    } else if (devChecks.any { check => check.name == words[1]! }) {
+      name = words[1]!
+    }
+  }
+  verdicts
 }
 
 # A container command that a `dagger` command's trace reports, and how it

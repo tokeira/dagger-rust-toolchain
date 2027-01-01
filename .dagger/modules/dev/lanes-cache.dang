@@ -333,11 +333,11 @@ let devCache(run: DevRun!): [String!]! {
   )
   let coldCheck = "the checks with the compile error, over empty volumes"
   devCacheSameVerdicts(coldCheck, coldOutput, failed)
-  if (devCacheVerdicts(coldOutput) != devCacheVerdicts(warm)) {
+  if (devVerdicts(coldOutput) != devVerdicts(warm)) {
     raise devCheckFailed(
       coldCheck,
-      "gave other verdicts than over warm volumes:\n" + devCacheShown(devCacheVerdicts(coldOutput))
-        + "\nnot\n" + devCacheShown(devCacheVerdicts(warm)),
+      "gave other verdicts than over warm volumes:\n" + devCacheShown(devVerdicts(coldOutput))
+        + "\nnot\n" + devCacheShown(devVerdicts(warm)),
     )
   }
   devStdout(
@@ -368,7 +368,7 @@ let devCacheHelper(run: DevRun!): [String!]! {
     .withEnvVariable("CARGO_TARGET_DIR", "/tmp/rust-lane-helper-tests")
     .withExec(["cargo", "test", "--locked", "--offline"])
   let output = tests.stdout rescue {
-    failed: GraphQLError => raise devStepFailure(failed)
+    failed: GraphQLError! => raise devStepFailure(failed)
   }
   let results = devLines(output).filter { line => line.hasPrefix("test result: ") }
   let result = results.takeFirst(1).join("")
@@ -481,9 +481,9 @@ let devCacheLintVerdicts(failed: [String!]!, passed: [String!]!): Map[String!]! 
   verdicts
 }
 
-# The address of a package's clippy check, without its scheme.
+# The link of a package's clippy check.
 let devCacheClippy(package: String!): String! {
-  "clippy&rust-workspace=.&rust-package=" + package
+  devPackageLink("RustPackage.clippy", ".", package)
 }
 
 # The package that Cargo cannot tell from its stub in the dependency layer,
@@ -549,10 +549,10 @@ let devCacheInspected(
     + devCacheStep(root, lane, ["file", "--path", devCacheReportPath, "contents"])
   let ran = devDagger(workspace, run, command)
   let trace = ran.stderr rescue {
-    failed: GraphQLError => raise devStepFailure(failed)
+    failed: GraphQLError! => raise devStepFailure(failed)
   }
   let report = ran.stdout rescue {
-    failed: GraphQLError => raise devStepFailure(failed)
+    failed: GraphQLError! => raise devStepFailure(failed)
   }
   {{trace, report: devCacheRead(report)}}
 }
@@ -787,10 +787,10 @@ let devCacheRan(
 # without colours.
 let devCacheFailing(workspace: Container!, run: DevRun!, args: [String!]!): String! {
   let printed = devDagger(workspace, run, args, ANY).combinedOutput rescue {
-    failed: GraphQLError => raise devStepFailure(failed)
+    failed: GraphQLError! => raise devStepFailure(failed)
   }
   let output = devPlain(printed)
-  if (devCacheVerdicts(output).values.contains("ERROR") == false) {
+  if (devVerdicts(output).values.contains("ERROR") == false) {
     raise devCheckFailed(
       "dagger " + args.join(" "),
       "failed no check, but must:\n" + devTail(output),
@@ -799,34 +799,16 @@ let devCacheFailing(workspace: Container!, run: DevRun!, args: [String!]!): Stri
   output
 }
 
-# How each check of a `dagger check` ended, by the check's address without its
-# scheme. The command reports each check on a line of its own: a mark, the
-# address, how long it took, and `OK` or `ERROR`.
-let devCacheVerdicts(output: String!): Map[String!]! {
-  let verdicts: Map[String!]! = [:]
-  devLines(output).each { line =>
-    let parts = line.trimSpace.split("dag://?check=", limit: 2)
-    if (parts.length < 2) {
-      continue
-    }
-    let words = parts[1]!.split(" ")
-    let verdict = words.takeLast(1).join("")
-    if (words.length > 1 and (verdict == "OK" or verdict == "ERROR")) {
-      verdicts = verdicts.with(words[0]!, verdict)
-    }
-  }
-  verdicts
-}
-
 # The verdicts of the four lanes' checks over the fixture: `failed` names the
 # checks that fail, a workspace's by its name and a package's clippy check as
 # `clippy <directory>`, and `untested` the packages whose test check fails.
 let devCacheVerdictsOf(failed: [String!]!, untested: [String!]!): Map[String!]! {
   let verdicts: Map[String!]! = [:]
   ["check", "doc"].each { check =>
-    verdicts = verdicts.with(check + "&rust-workspace=.", devCacheVerdict(
-      failed.contains(check),
-    ))
+    verdicts = verdicts.with(
+      devWorkspaceLink("RustWorkspace." + check, "."),
+      devCacheVerdict(failed.contains(check)),
+    )
   }
   ["crates/base", "crates/lone", "crates/mid", "crates/tool"].each { package =>
     verdicts = verdicts.with(
@@ -834,7 +816,7 @@ let devCacheVerdictsOf(failed: [String!]!, untested: [String!]!): Map[String!]! 
       devCacheVerdict(failed.contains("clippy " + package)),
     )
     verdicts = verdicts.with(
-      "test&rust-workspace=.&rust-package=" + package,
+      devPackageLink("RustPackage.test", ".", package),
       devCacheVerdict(untested.contains(package)),
     )
   }
@@ -852,7 +834,7 @@ let devCacheSameVerdicts(
   output: String!,
   expected: Map[String!]!,
 ): Void {
-  let found = devCacheVerdicts(output)
+  let found = devVerdicts(output)
   if (found != expected) {
     raise devCheckFailed(
       check,
@@ -863,7 +845,7 @@ let devCacheSameVerdicts(
   null
 }
 
-# One line for each verdict, in the order of the addresses.
+# One line for each verdict, in the order of the links.
 let devCacheShown(verdicts: Map[String!]!): String! {
-  devSorted(verdicts.keys).map { address => "  " + verdicts[address]! + " " + address }.join("\n")
+  devSorted(verdicts.keys).map { link => "  " + verdicts[link]! + " " + link }.join("\n")
 }

@@ -932,23 +932,21 @@ let devTestReported(
 }
 
 # Checks which packages' test checks a failed `dagger check` reports as
-# failed, and which as passed. It reports each check on a line of its own: a
-# mark, the check's address, how long it took and how it ended.
+# failed, and which as passed.
 let devTestVerdicts(
   check: String!,
   output: String!,
   failed: [{{directory: String!, name: String!}}!]!,
   passed: [{{directory: String!, name: String!}}!]!,
 ): Void {
-  devEach([{{packages: failed, ending: " ERROR"}}, {{packages: passed, ending: " OK"}}]) { expected =>
+  let verdicts = devVerdicts(output)
+  devEach([{{packages: failed, verdict: "ERROR"}}, {{packages: passed, verdict: "OK"}}]) { expected =>
     devEach(expected.packages) { package =>
-      let address = "dag://?check=test&rust-workspace=.&rust-package=" + package.directory + " "
-      if (devLines(output).any { line =>
-        line.contains(address) and devTrimEnd(line).hasSuffix(expected.ending)
-      } == false) {
+      let link = devPackageLink("RustPackage.test", ".", package.directory)
+      if (verdicts[link] != expected.verdict) {
         raise devCheckFailed(
           check,
-          "did not report the check of " + package.directory + " as" + expected.ending + ":\n"
+          "did not report the check of " + package.directory + " as " + expected.verdict + ":\n"
             + devTail(output),
         )
       }

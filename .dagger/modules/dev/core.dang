@@ -15,30 +15,44 @@ let devCoreSingle(run: DevRun!): [String!]! {
     ),
   ]
 
-  let addresses = [
-    "rust/workspaces/advisories",
-    "rust/workspaces/check",
-    "rust/workspaces/deny",
-    "rust/workspaces/doc",
-    "rust/workspaces/packages/clippy",
-    "rust/workspaces/packages/fmt/stale",
-    "rust/workspaces/packages/test",
-  ]
-  let checks = devStdout(workspace, run, ["check", "-l", "-f=link", "-s"])
+  let checks = ["check", "-l", "-f=link", "-s"]
   devSameLines(
     "dagger check -l -f=link",
-    checks,
-    addresses.map { address => "dag+check://?check=" + address },
+    devStdout(workspace, run, checks),
+    devChecks.map { check => devLink(check.name) },
   )
-  let generators = devStdout(workspace, run, ["generate", "-l", "-f=link", "-s"])
+  let generators = ["generate", "-l", "-f=link", "-s"]
+  let fmt = [devLink("RustPackage.fmt")]
   devSameLines(
     "dagger generate -l -f=link",
-    generators,
-    ["dag+generator://?generator=rust/workspaces/packages/fmt"],
+    devStdout(workspace, run, generators),
+    fmt,
   )
   passed += [
     devHeld(
-      "single: the check addresses are " + addresses.join(", ")
+      "single: the checks are " + devChecks.map { check => check.name }.join(", ")
+        + ", and the generator is RustPackage.fmt",
+    ),
+  ]
+
+  # An address selects the check of that name and no other.
+  devEach(devChecks) { check =>
+    let addressed = checks + ["dag://" + check.address]
+    devSameLines(
+      "dagger " + addressed.join(" "),
+      devStdout(workspace, run, addressed),
+      [devLink(check.name)],
+    )
+  }
+  let generator = generators + ["dag://rust/workspaces/packages/fmt"]
+  devSameLines(
+    "dagger " + generator.join(" "),
+    devStdout(workspace, run, generator),
+    fmt,
+  )
+  passed += [
+    devHeld(
+      "single: the check addresses are " + devChecks.map { check => check.address }.join(", ")
         + ", and the generator's is rust/workspaces/packages/fmt",
     ),
   ]

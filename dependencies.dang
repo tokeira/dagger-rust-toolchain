@@ -224,7 +224,7 @@ let rustDependenciesLayer(
       .withEnvVariable("CARGO_TARGET_DIR", rustDependenciesTarget),
   ) { ctr, shape => ctr.withExec(shape) }
   let compiled = shaped.sync rescue {
-    failed: GraphQLError => raise "rust: the dependency layer of the workspace " + workspace.path
+    failed: GraphQLError! => raise "rust: the dependency layer of the workspace " + workspace.path
       + " was not built: " + rustDependenciesFailure(failed)
   }
   let local = rustDependenciesLocal(compiled.file(rustDependenciesLock(workspace)).contents)
@@ -236,7 +236,7 @@ let rustDependenciesLayer(
       + (if (tool.target == null) { none } else { ["--target", tool.target ?? ""] })
       + local.reduce(none) { flags, package => flags + ["-p", package] },
   ).sync rescue {
-    failed: GraphQLError => raise "rust: the dependency layer of the workspace " + workspace.path
+    failed: GraphQLError! => raise "rust: the dependency layer of the workspace " + workspace.path
       + " could not be cleaned of its own packages: " + rustDependenciesFailure(failed)
   }
 }
@@ -311,7 +311,7 @@ let rustDependenciesRan(
   let ran = lane.withExec(arguments, expect: ANY, redirectStdout: output)
   if (ran.exitCode != 0 and (ran.stderr.contains("(signal: ") or ran.exitCode == rustCompileFailed)) {
     lane.withExec(arguments, redirectStdout: output).sync rescue {
-      err: Error => raise "rust: `" + command.join(" ") + "` did not run to its end, and failed again ("
+      err: Error! => raise "rust: `" + command.join(" ") + "` did not run to its end, and failed again ("
         + err.message + ") when run once more:\n" + ran.stderr
     }
   } else {
