@@ -57,7 +57,7 @@ known limits.
 
 The engine caches a step by its inputs, so give each step the narrowest view that holds
 what it reads. These facts decide what that view is. Each was measured on a
-`v1.0.0-beta.27` engine:
+`v1.0.0-beta.27` engine, and again on `v1.0.0` and `v1.0.1`:
 
 - A step over a workspace view (`ws.directory(...)` with `include`), or over a `filter`
   of one, is keyed on the content of the files in the view. An edit elsewhere leaves it
@@ -71,8 +71,8 @@ what it reads. These facts decide what that view is. Each was measured on a
 - A file read with `file(path)` from a directory that has been evaluated (`sync`) is keyed
   on its content, and so is a directory built from such files with `withFile`. Without
   the `sync`, the file is keyed on the step that made it.
-- A cache volume's contents are no part of a step's key, and do not travel to another
-  engine. Whatever fills a volume and whatever reads it must therefore run in one exec.
+- A cache volume's contents are no part of a step's key, and another engine may hold none
+  of them. Whatever fills a volume and whatever reads it must therefore run in one exec.
   A compile lane syncs its source mirror and runs Cargo in one run of the helper. The
   engine seeds a new target volume from the lane's dependency layer, and a new layer
   gets a new volume.
@@ -93,9 +93,9 @@ Four rules follow:
 
 ## Engine
 
-The module and the dev module declare `engineVersion = "v1.0.0-beta.27"`, and are tested
-on that release alone. The checks drive the module with the `v1.0.0-beta.27` CLI, pinned
-by checksum, on the engine that runs them. No check asks which engine that is: an
+The module and the dev module declare `engineVersion = "v1.0.0"`. The README lists the
+releases they are tested on. The checks drive the module with the `v1.0.0` CLI, pinned by
+checksum, on the engine that runs them. No check asks which engine that is: an
 assertion about what an engine does names that behaviour, and fails with its own message
 on an engine that behaves otherwise.
 

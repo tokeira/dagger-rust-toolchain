@@ -212,7 +212,8 @@ layer" and "The compile lanes' volumes" below.
 ### Key a step on what it reads
 
 A step is cached by its inputs. Give it the narrowest view that holds what it reads. Six
-facts, each measured on a `v1.0.0-beta.27` engine, decide what that is:
+facts, each measured on a `v1.0.0-beta.27` engine and again on `v1.0.0` and `v1.0.1`,
+decide what that is:
 
 - A step over a workspace view (`ws.directory(...)` with `include`), or over a `filter` of
   one, is keyed on the content of the files the view holds. An edit elsewhere leaves it
@@ -230,8 +231,8 @@ facts, each measured on a `v1.0.0-beta.27` engine, decide what that is:
   Without the `sync` the file is keyed on the step. This is how a package's test run
   stays cached while its binaries come out the same.
 - A step that mounts a cache volume is cached like any other: with the same inputs it
-  does not run again. The volume's contents are no part of its key, and do not travel to
-  another engine. Only the compile lanes mount volumes, and only in the one step that
+  does not run again. The volume's contents are no part of its key, and another engine may
+  hold none of them. Only the compile lanes mount volumes, and only in the one step that
   "One step for all that touches a volume" describes.
 - A cache volume is named by its key, its sharing mode and the directory it starts from
   (`withMountedCache(path, cacheVolume(key), source: directory, sharing: LOCKED)`), within
@@ -362,18 +363,19 @@ or a download that failed.
   Make it a whole sentence.
 - Format the source with `dagger generate`. The dev module's generator `dang-format`
   runs `dang fmt -w` over the `.dang` files at the repository root and over the dev
-  module's, with `dang` built from the commit of Dang that the `v1.0.0-beta.27` engine
+  module's, with `dang` built from the commit of Dang that the `v1.0.0` engine
   embeds, and its `stale` check, `dang-format/stale`, fails a file that is not
   formatted. `dang fmt` formats the files of one directory, not those below it, so the
   generator names both directories.
 - Stay within the Dang that `go.dang` of dagger.io/go uses. The module declares
-  `engineVersion = "v1.0.0-beta.27"`, the one release it is tested on, and the engine
-  checks its calls against that release's API.
-- The module has no `dang.toml`, as dagger.io/go has none, so the engine reads its
-  source in the current language version of the Dang it embeds. The `v1.0.0-beta.27`
-  engine embeds commit `00dc3801b409` of
-  [github.com/vito/dang](https://github.com/vito/dang), a pre-release of v2.3.1, whose
-  language version is 2.1. `dang-format` builds `dang` from the same commit.
+  `engineVersion = "v1.0.0"`, the earliest release it supports, and the engine checks its
+  calls against that release's API.
+- The module has no `dang.toml`, so the engine takes the language version of its source
+  from `engineVersion`: Dang 2.5 for `v1.0.0`. In that version a type pattern needs its
+  `!`, as in `failed: GraphQLError! =>`, and `${...}` in a string is interpolated. The
+  `v1.0.0` and `v1.0.1` engines embed commit `93ab1e4eea38` of
+  [github.com/vito/dang](https://github.com/vito/dang), a pre-release of v2.5.1, and
+  `dang-format` builds `dang` from the same commit.
 
 ## Discovery and the `workspaceRoots` setting
 
@@ -553,11 +555,11 @@ sixth fact under "Key a step on what it reads"). So:
   with what it had compiled.
 
 The engine does the seeding. No marker in the volume names the dependency layer it was
-started from, and the helper copies no dependency. As the engine's source has it at `v1.0.0-beta.22`,
-`v1.0.0-beta.25` and `v1.0.0-beta.27` (`core/cache.go`), a volume is a writable
-snapshot on top of its source directory's, so starting one copies nothing; an engine
-configured with `cacheVolumes.dir` keeps volumes as plain directories, and copies the
-source into a new one. Only the first was run here.
+started from, and the helper copies no dependency. As the engine's source has it at
+`v1.0.0-beta.22`, `v1.0.0-beta.25`, `v1.0.0-beta.27` and `v1.0.0` (`core/cache.go`), a
+volume is a writable snapshot on top of its source directory's, so starting one copies
+nothing; an engine configured with `cacheVolumes.dir` keeps volumes as plain directories,
+and copies the source into a new one. Only the first was run here.
 
 What a volume holds changes no verdict in any case: Cargo compiles whatever its target
 directory lacks. The layers have removed what they compiled of the stubs, so a volume
@@ -1116,7 +1118,7 @@ always deliver those lines, and nothing reads them: a check's verdict is its res
 
 The dev module is written in Dang, like the module. The engine interprets it, so
 nothing is compiled before a check starts, and the module loads on any engine at or
-above its `engineVersion`, `v1.0.0-beta.27`. Its files share one namespace: every
+above its `engineVersion`, `v1.0.0`. Its files share one namespace: every
 top-level name starts with `dev` or `Dev`, and one that belongs to a single file with
 that file's name too.
 
@@ -1196,19 +1198,19 @@ environment has the value the build had. The tests of `test-whole` read a file o
 member and one outside the workspace, write into the repository, run `git`, and build a
 project there with `cargo`.
 
-No check asks which engine runs it. Each drives the module with the `v1.0.0-beta.27`
-CLI, pinned by checksum for `linux/amd64` and `linux/arm64`, on the engine that runs
-the check, and an assertion about what an engine does names that behaviour: that a
-step is `CACHED` or `DONE`, that a volume is `LOCKED` and starts from a directory, that
-a failed step is not kept. An engine that behaves otherwise fails that assertion, with
-its message, and no other. The checks were run on `v1.0.0-beta.27` alone.
+No check asks which engine runs it. Each drives the module with the `v1.0.0` CLI, pinned
+by checksum for `linux/amd64` and `linux/arm64`, on the engine that runs the check, and
+an assertion about what an engine does names that behaviour: that a step is `CACHED` or
+`DONE`, that a volume is `LOCKED` and starts from a directory, that a failed step is not
+kept. An engine that behaves otherwise fails that assertion, with its message, and no
+other. The checks were run on `v1.0.0` and `v1.0.1`.
 
-On a ten-CPU machine, a run of every check took between 2 and 3 minutes on an empty
-engine, and between 1¼ and 3 minutes on a warm one. Together the checks keep every CPU
-busy. On a smaller machine, `dagger check -j <n>` runs at most `n` of them at once: an
-overloaded engine can close a session it has not heard from for a few seconds, and the
-check that started it fails with `engine closed the session`. A run leaves about 2 GB on
-the engine, in cached steps and in the volumes of `cache-volumes`.
+On a ten-CPU machine with `v1.0.0-beta.27`, a run of every check took between 2 and 3
+minutes on an empty engine, and between 1¼ and 3 minutes on a warm one. Together the
+checks keep every CPU busy. On a smaller machine, `dagger check -j <n>` runs at most `n`
+of them at once: an overloaded engine can close a session it has not heard from for a few
+seconds, and the check that started it fails with `engine closed the session`. A run
+leaves about 2 GB on the engine, in cached steps and in the volumes of `cache-volumes`.
 
 When you change a lane or add one:
 
@@ -1230,8 +1232,9 @@ engine:
 - A package check that passed is not run again over the same files and the whole
   selection: the engine answers `dagger check --check=clippy` without calling the module,
   and the trace names no container command. A check that failed, a narrowed selection
-  (`--rust-package`) and a workspace check are evaluated every time. An assertion that
-  reads a passing package check's commands must change a file first:
+  (`--rust-package`) and a workspace check are evaluated every time. `v1.0.0` does the
+  same. `v1.0.1` does too, but does not run a narrowed clippy check that passed again. An
+  assertion that reads a passing package check's commands must change a file first:
   `lanes-test.dang` writes a file with a value of the run into each package.
 - `devTraced` fails on a trace with no container command. A second `dagger generate`
   has such a trace, so `lanes-lint.dang` reads it with its own `devLintTrace`.

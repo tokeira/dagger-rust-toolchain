@@ -11,8 +11,8 @@
 
 ## Running the checks
 
-The checks need the Dagger `v1.0.0-beta.27` CLI and an engine of that release. Run them
-from the repository root:
+The checks need a Dagger CLI and an engine of `v1.0.0` or later. Run them from the
+repository root:
 
 ```console
 $ dagger check                       # every check
@@ -27,26 +27,26 @@ The check `dang-format/stale` fails a file that is not formatted.
 The README's [Development](README.md#development) section says what each check covers,
 and what network access the checks need.
 
-## Testing a new Dagger beta
+## Testing a new Dagger release
 
-The README lists a beta as [supported](README.md#supported-engines) once the module's
-checks have passed on it. To run them on a new beta:
+The README lists a release of Dagger as [supported](README.md#supported-engines) once the
+module's checks have passed on it. To run them on a new release:
 
-1. Install that beta's CLI, and start an engine of that release.
-2. In `.dagger/modules/dev/harness.dang`, set `devDaggerVersion` to the beta, and the two
-   checksums in `devDaggerArchive` to those of its CLI archives for `linux/amd64` and
+1. Install that release's CLI, and start an engine of that release.
+2. In `.dagger/modules/dev/harness.dang`, set `devDaggerVersion` to the release, and the
+   two checksums in `devDaggerArchive` to those of its CLI archives for `linux/amd64` and
    `linux/arm64`. Each check drives the module with the CLI pinned there, in new sessions
    of the engine that runs the check.
 3. Leave `engineVersion` as it is, in `dagger-module.toml` and in
    `.dagger/modules/dev/dagger-module.toml`. It is raised only in a minor release.
 4. Run `dagger check`.
 
-When every check passes, open a pull request that adds the beta to the README's list,
+When every check passes, open a pull request that adds the release to the README's list,
 and say in it what you ran. When one fails, open an issue with the check's message, or a
 pull request with the fix.
 
-`dang-format` builds `dang` at the commit that the `v1.0.0-beta.27` engine embeds,
-whatever engine runs it. Its result says nothing about the new beta.
+`dang-format` builds `dang` at the commit that the `v1.0.0` engine embeds, whatever engine
+runs it. Its result says nothing about the new release.
 
 ## Pull requests
 
